@@ -1,0 +1,64 @@
+#import libraries, create, manage, and clean dataset.
+import pandas as pd
+import tensorflow as tf
+import numpy as np
+from sklearn.preprocessing import StandardScaler
+import matplotlib.pyplot as plt
+from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+
+dat = pd.read_csv("/content/customer_segmentation.csv")
+data= pd.DataFrame(dat)
+data = data.drop(["ID", "MntMeatProducts", "MntFishProducts", "MntSweetProducts", "AcceptedCmp3", "AcceptedCmp1", "AcceptedCmp2", "AcceptedCmp4", "AcceptedCmp5", "Z_CostContact", "Z_Revenue"], axis=1)
+data["Education"] = pd.Categorical(data["Education"]).codes
+data["Marital_Status"] = pd.Categorical(data["Marital_Status"]).codes
+scaler = StandardScaler()
+num_cols = ["Income", "Recency", "MntWines", "MntFruits", "MntGoldProds", "NumDealsPurchases","NumWebPurchases", "NumCatalogPurchases","NumStorePurchases", "NumWebVisitsMonth", "Complain", "Response"]
+data[num_cols] = scaler.fit_transform(data[num_cols])
+
+data["Dt_Customer"] = pd.to_datetime(data["Dt_Customer"], format="%d-%m-%Y")
+data["Dt_Customer"] = data["Dt_Customer"].dt.year
+data = data.fillna(data.mean())
+
+
+#feature engineering
+data["TotalPurchases"]=data["NumDealsPurchases"] + data["NumWebPurchases"] +data["NumCatalogPurchases"] +data["NumStorePurchases"]
+data=data.drop(["NumDealsPurchases", "NumWebPurchases", "NumCatalogPurchases", "NumStorePurchases"], axis=1)
+data["WineNGold"]=data["MntWines"] + data["MntGoldProds"]
+data=data.drop(["MntWines", "MntGoldProds"], axis=1)
+data["TotalChildren"]= data["Kidhome"] + data["Teenhome"]
+data=data.drop(["Kidhome", "Teenhome"], axis=1)
+
+#Kmeans model and PCA
+
+X = data[["Year_Birth", "Education", "Marital_Status", "Income", "Dt_Customer", "Recency", "MntFruits", "NumWebVisitsMonth", "Complain", "Response", "TotalPurchases", "WineNGold", "TotalChildren"]]
+kmeans = KMeans(n_clusters=4, random_state=42)
+
+kmeans.fit(X)   
+
+
+data["Cluster"] = kmeans.labels
+
+pca = PCA(n_components=2)
+X_pca = pca.fit_transform(X)
+
+plt.scatter(X_pca[:,0], X_pca[:,1], c=data["Cluster"], cmap="viridis")
+plt.xlabel("PC1")
+plt.ylabel("PC2")
+plt.title("K-Means Clusters (PCA)")
+plt.show()
+
+cluster_profile = data.groupby("Cluster").mean()
+print(cluster_profile)
+
+#Kmean segmentation description
+cluster_profile = data.groupby("Cluster").mean()
+print(cluster_profile)
+label_map = {
+    0: "Mid-aged, mid-income, frequent,very digitally active, infrequnt buyers",
+    1: "Oldest, very rich, infrequent,very digitally inactive, very frequent buyers",
+    2: "Old, rich, very infrequent, digitally inactive, frequent buyers",
+    3: "Young, poor, very frequent, digitally active,very infrequent buyers"
+}
+
+data["ClusterLabel"] = data["Cluster"].map(label_map)
